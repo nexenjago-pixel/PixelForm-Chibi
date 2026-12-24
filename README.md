@@ -2,7 +2,8 @@
 
 Offline single-file 3D chibi mannequin studio for creating game sprites, turnarounds, pose references, and animation sprite sheets — right in your browser, with zero server or WebGL dependencies.
 
-Open `index.html` directly in any modern browser (or enable **GitHub Pages** on this repo to run it live).
+Open `index.html` directly in any modern browser, or try it online right away:
+**[Live Demo — PixelForm Chibi](https://nexenjago-pixel.github.io/PixelForm-Chibi/)**
 
 ![PixelForm Chibi Studio UI](REPO/app%20screenshot.png)
 
@@ -11,6 +12,8 @@ Open `index.html` directly in any modern browser (or enable **GitHub Pages** on 
 ## Showcase & Reference Comparison
 
 Use PixelForm Chibi mannequins as clean 3D pose/proportion bases for pixel art, illustration, or AI-assisted workflows:
+
+> **Note:** The pixel art and stylized example assets shown below were generated in **Google Gemini** using **Nano Banana 3** (not yet tested with other image models). Feel free to experiment with other models and share your results!
 
 ![Comparison Result](REPO/compare%20result.jpg)
 
@@ -38,6 +41,8 @@ Use PixelForm Chibi mannequins as clean 3D pose/proportion bases for pixel art, 
 ---
 
 ## Development & Contributing
+
+Contributions are very welcome! Whether you want to add new 3D motions, improve anatomy/rigging, test new AI/pixel-art workflows, polish the UI, or fix bugs — feel free to **fork**, open an **Issue**, or submit a **Pull Request** so we can grow PixelForm Chibi together.
 
 Requires **Node.js** and **npm**:
 
