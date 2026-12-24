@@ -1,9 +1,35 @@
 import {headTransform,limbTransform} from './rig'
 export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,chin,H0,fit,C,S,P,Q,n,z,color,parts,regions}){
- const motion=m.motion,headPose=headTransform(m.rig,H0)
+ const motion=m.motion
+ const combinedRig={
+  ...m.rig,
+  head:{
+   turn:(m.rig?.head?.turn||0)+(motion.headTurn||0),
+   nod:(m.rig?.head?.nod||0)+(motion.headNod||0),
+   lean:(m.rig?.head?.lean||0)+(motion.headLean||0)
+  }
+ }
+ const headPose=headTransform(combinedRig,H0)
  const baseArm=arm,baseSpread=spread
+ const rad=Math.PI/180
  let bridge=null, transform=null,progress=()=>0
  let face=0, region=()=>3
+ const tPitch=motion.torsoPitch||0,tRoll=motion.torsoRoll||0,tYaw=motion.torsoYaw||0
+ const hasTorsoRot=!!(tPitch||tRoll||tYaw)
+ function applyTorsoRot(pt,isHead){
+  if(!hasTorsoRot)return
+  // Rotate upper body (torso, arms, head) around pelvis pivot (0, -4, 0) in body units.
+  const px=isHead?pt[0]/m.height:pt[0]
+  const py=isHead?(pt[1]/m.height+8+m.rise):pt[1]
+  const pz=isHead?pt[2]/m.height:pt[2]
+  let x=px,y=py+4,z0=pz
+  if(tYaw){const cy=Math.cos(tYaw),sy=Math.sin(tYaw),nx=x*cy+z0*sy;z0=-x*sy+z0*cy;x=nx}
+  if(tPitch){const cp=Math.cos(tPitch),sp=Math.sin(tPitch),ny=y*cp-z0*sp;z0=y*sp+z0*cp;y=ny}
+  if(tRoll){const cr=Math.cos(tRoll),sr=Math.sin(tRoll),nx=x*cr-y*sr;y=x*sr+y*cr;x=nx}
+  y-=4
+  if(isHead){pt[0]=x*m.height;pt[1]=(y-8-m.rise)*m.height;pt[2]=z0*m.height}
+  else{pt[0]=x;pt[1]=y;pt[2]=z0}
+ }
  function project(x,y,h,head){
   if(!head){x*=m.height;y=(y-8)*m.height;h*=m.height}
   y+=chin+(motion.lift+(head?m.rise:0))*m.height
@@ -25,7 +51,7 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
    if(t>z[k]+1e-5){z[k]=t;color[k]=paint;parts[k]=face}
   }
  }
- let skull=false
+ let skull=false,upperBody=false
  let torsoPass=false,armPass=0
  const socketRows=[]
  const bottom=profile.findIndex(r=>r[0]===4.25)+2
@@ -36,13 +62,14 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
      const sector=i% (count/2)
      if(sector>=count/8&&sector<3*count/8)continue
     }
-    const j=(i+1)%count,A=last[i],B=last[j],D=ring[i],E=ring[j]
-    const [u,v,w]=E.map((q,k)=>q-A[k]),[r,s,t]=D.map((q,k)=>q-B[k])
+    const j=(i+1)%count,A=last[i],B=ring[i],D=ring[i],E=ring[j]
+    const B2=last[j]
+    const [u,v,w]=E.map((q,k)=>q-A[k]),[r,s,t]=D.map((q,k)=>q-B2[k])
     const k=n*fit/64,X=(v*t-w*s)*k,Y=(w*r-u*t)*k,Z=u*s-v*r
     const l=Math.round(183+66*Math.sign(Z)*(.58*X-.66*Y+.46*Z)/(Math.hypot(X,Y,Z)||1))
     const paint=0xff000000|l|((l+3)<<8)|(Math.min(255,l+12)<<16)
     regions[++face]=region(Math.ceil(row/divisions))
-    triangle(A,B,E,paint);triangle(A,E,D,paint)
+    triangle(A,B2,E,paint);triangle(A,E,D,paint)
    }
  }
  // Each row describes a cross section along a local axis.
@@ -79,23 +106,39 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
     if(skull){
      const level=point[1]/H0
      const forward=Math.max(0,c)
-     const x=point[0]/(H0*m.width)
+     const nx=point[0]/(H0*m.width)
      const a=(level-m.noseLevel)
-     // Localized, symmetric bridge and tip change the profile without moving the ears.
-     const tip=Math.exp(-((x/.085)**2)-(a/(a<0?.049:.072))**2)
-     const bridge=Math.exp(-((x/.19)**2)-((a-.105)/.112)**2)
-     // Blend only the anterior cranium, with zero slope at the bridge and crown.
      const low=Math.max(.365,m.noseLevel+.075)
      const u=Math.max(0,Math.min(1,(level-low)/(1-low)))
      const dome=16*u*u*(1-u)*(1-u)
      const rise=Math.min(1,u/.32),fall=Math.min(1,(1-u)/.57)
      const plateau=rise*rise*(3-2*rise)*fall*fall*(3-2*fall)
      const forehead=.086*m.forehead*plateau+.048*m.browCurve*dome
-     const jaw=Math.exp(-(((level-.115)/.124)**2))
-     point[2]=point[2]*m.skullDepth+H0*forward**2*forehead+H0*Math.min(1,level*16,(1-level)*16)*forward**2*(.092*m.nose*tip-.083*m.noseCurve*bridge+.069*m.chinCurve*jaw)
+     if(chibi){
+      // Unified anime chibi profile ("Good" ref): gentle brow dip -> crisp tiny nose -> seamless slope directly into chin -> clean jawline.
+      const faceMask=Math.min(1,level*16,(1-level)*16)*forward**2
+      const bridge=Math.exp(-((nx/.34)**2)-((a-.13)/.115)**2)
+      const tip=Math.exp(-((nx/.14)**2)-(a/(a<0?.095:.055))**2)
+      // Continuous wedge from nose tip down to crisp chin corner (level ~0.075) with zero dip/notch in between.
+      const chinY=.075
+      const span=Math.max(.08,m.noseLevel-chinY)
+      const s0=Math.max(0,Math.min(1,(level-chinY)/span))
+      const inLower=level>=chinY&&level<=m.noseLevel?1:level<chinY?Math.exp(-(((chinY-level)/.028)**2)):Math.exp(-(((level-m.noseLevel)/.04)**2))
+      const lowerSlope=inLower*(.72+.28*s0)*Math.exp(-((nx/.38)**2))
+      const chinCorner=Math.exp(-((nx/.34)**2)-(((level-chinY)/.052)**2))
+      point[2]=point[2]*m.skullDepth+H0*forward**2*forehead+H0*faceMask*(.062*m.nose*tip+.078*m.chinCurve*lowerSlope+.042*m.chinCurve*chinCorner-.045*m.noseCurve*bridge)
+     }else{
+      const tip=Math.exp(-((nx/.085)**2)-(a/(a<0?.049:.072))**2)
+      const bridge=Math.exp(-((nx/.19)**2)-((a-.105)/.112)**2)
+      const jaw=Math.exp(-(((level-.115)/.124)**2))
+      point[2]=point[2]*m.skullDepth+H0*forward**2*forehead+H0*Math.min(1,level*16,(1-level)*16)*forward**2*(.092*m.nose*tip-.083*m.noseCurve*bridge+.069*m.chinCurve*jaw)
+     }
     }
-    if(head)headPose(point)
-    else if(transform)transform(point,phase)
+    if(head){headPose(point);applyTorsoRot(point,true)}
+    else{
+     if(transform)transform(point,phase)
+     if(upperBody)applyTorsoRot(point,false)
+    }
     if(basis?.rim && row===(rows.length-1))basis.rim[i]=point
     return project(...point,head)
    })
@@ -109,17 +152,27 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
  }
  const round=m.shape===1||(!m.shape&&m.ivory)
  const chibi=m.shape===2
+ // For Chibi ("Good" ref): spherical full back cranium curving smoothly into neck, sleek unified front face tapering cleanly to chin.
  const sections=round?Array.from({length:21},(_,i)=>[.5+.5*Math.cos(i*Math.PI/20),.5*Math.sin(i*Math.PI/20)]):
-  chibi?[[1,0],[.987,.123],[.95,.234],[.88,.356],[.78,.44],[.67,.486],[.56,.5],[.46,.496],[.38,.48],[.3,.457],[.23,.441],[.17,.422],[.115,.39],[.072,.34],[.034,.26],[.01,.14],[0,0]]:
+  chibi?[[1,0],[.988,.115],[.955,.22],[.89,.33],[.79,.425],[.67,.482],[.54,.502],[.43,.492],[.33,.466],[.25,.435],[.18,.405],[.12,.372],[.075,.335],[.036,.24],[.012,.12],[0,0]]:
   [[1,0],[.96,.25],[.88,.38],[.75,.465],[.56,.5],[.43,.479],[.3,.45],[.19,.414],[.09,.34],[.035,.23],[0,0]]
- const sculpt=m.nose||m.noseCurve||m.chinCurve
- const rings=sections.map(([y,r])=>[0,y*H0,!round&&!chibi&&y<.4?.035*H0:0,r*H0*m.width,r*H0*(round?1:.94)])
+ const sculpt=m.nose||m.noseCurve||m.chinCurve||chibi
+ const rings=sections.map(([y,r])=>{
+  if(chibi){
+   // Spherical back occiput (generous round back cranium) vs slightly tucked lower-front face before unified nose-chin slope.
+   const backR=Math.sqrt(Math.max(0,y*(1-y)))
+   const rear=Math.max(r*.92,backR*(y<.22?.88:1.02))*H0
+   const front=r*(y<.34?.88:.94)*H0
+   return [0,y*H0,0,r*H0*m.width,front,rear]
+  }
+  return [0,y*H0,!round&&y<.4?.035*H0:0,r*H0*m.width,r*H0*(round?1:.94)]
+ })
  if(sculpt){
-  // Extra horizontal loops resolve the nose even in polygon mode.
+  // Extra horizontal loops resolve the nose and unified chibi chin even in polygon mode.
   for(let i=rings.length-1;i>0;i--){
    const a=rings[i-1],b=rings[i]
-   if(a[1]<.09*H0||b[1]>.6*H0)continue
-   const steps=Math.ceil((a[1]-b[1])/(.024*H0))
+   if(a[1]<.04*H0||b[1]>.62*H0)continue
+   const steps=Math.ceil((a[1]-b[1])/(.022*H0))
    rings.splice(i,0,...Array.from({length:steps-1},(_,j)=>a.map((v,k)=>v+(b[k]-v)*(j+1)/steps)))
   }
  }
@@ -129,7 +182,9 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
  region=()=>1
  const torso=m.auto?profile.slice(0,-2):[...profile,[-7.6,0,0,0]]
  torsoPass=m.auto
+ upperBody=true
  const rim=mesh([[Math.max(9,9+m.rise),0,0,0],[Math.max(8.6,8.6+m.rise),1.65,1.6,1.6],...torso].map(([y,w,f,b])=>[0,y,0,w,f,b]),m.auto?16:12)
+ upperBody=false
  torsoPass=false
  // Match each armpit opening to its moving arm using both rings' edge parameters.
  function joinShoulder(side,armRing,divisions){
@@ -155,7 +210,9 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
    const angle=t*2*Math.PI,up=Math.sin(angle),front=Math.cos(angle)
    const width=1.65*m.upper
    const x=socket+width*(.66+.73*up)
-   return project(side*x,5.94+up*width+.57*raised*Math.max(0,up),front*width*1.24,false)
+   const pt=[side*x,5.94+up*width+.57*raised*Math.max(0,up),front*width*1.24]
+   applyTorsoRot(pt,false)
+   return project(...pt,false)
   })
   let last=start
   const steps=3*divisions
@@ -177,7 +234,9 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
    if(j<=half)return rim[(rim.length+side*j)%rim.length]
    const a=Math.PI*(j-half)/(count-half),v=(1-Math.cos(a))*.5
    const [y,,front,rear]=torso.at(-1)
-   return project(0,y-(7.12+y)*Math.sin(a),front*v-rear*(1-v),false)
+   const pt=[0,y-(7.12+y)*Math.sin(a),front*v-rear*(1-v)]
+   applyTorsoRot(pt,false)
+   return project(...pt,false)
   })
   let last=seam
   const steps=divisions*3
@@ -203,12 +262,16 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
  }
  for(const side of [-1,1]){
   const joint=m.rig?.[side]
-  const arm=joint?.arms==null?baseArm:joint.arms*Math.PI/180
-  const spread=joint?.legs==null?baseSpread:joint.legs*Math.PI/180
+  const sideOpen=motion.openOf?motion.openOf(side):null
+  const arm=joint?.arms==null?(sideOpen!=null?Math.min(90,Math.max(0,sideOpen))*rad:baseArm):joint.arms*rad
+  const sideSpread=motion.spreadOf?motion.spreadOf(side):null
+  const spread=joint?.legs==null?(sideSpread!=null?sideSpread*rad:baseSpread):joint.legs*rad
   const base=side===1?10:20
   region=()=>3
   const ear=m.ears*H0
-  if(ear)mesh([[.11,0],[.08,.067],[.02,.085],[-.065,.06],[-.1,0]].map(([y,r])=>[side*.453*H0*m.width,.255*H0+y*ear,0,r*ear,r*ear*.65]),8,0,true)
+  // Ear sits right at/just behind vertical centerline ("Good" ref).
+  const earZ=chibi?-.02*H0:0
+  if(ear)mesh([[.11,0],[.08,.067],[.02,.085],[-.065,.06],[-.1,0]].map(([y,r])=>[side*.453*H0*m.width,.255*H0+y*ear,earZ,r*ear,r*ear*.65]),8,0,true)
   const leg=14*m.length,ankle=2.65*m.stance
   const legs=[[0,0],[.025,2.25],[.16,2.5],[.33,2.32],[.48,1.92],[.54,1.86],[.68,2.09],[.84,1.86],[1,1.45],[1.06,0]]
   if(m.smooth){
@@ -216,13 +279,17 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
    legs[1]=[-.045,2.42]
    legs.splice(5,0,[.51,1.89])
   }
-  const swing=motion.step*side
+  const swing=motion.stepOf?motion.stepOf(side):motion.step*side
   const knee=motion.knee(side)
   const thigh=swing+motion.bend, shin=thigh-knee
+  // Foot follows shin angle smoothly (clamped so ankle stays natural).
+  const footPitch=Math.max(-.85,Math.min(.42,shin<0?shin*.55:shin*.35))
+  const blendTilt=(i,a,b,lo,hi)=>{const u=Math.max(0,Math.min(1,(i-lo)/(hi-lo)));return a+(b-a)*u}
   const dy=f=>Math.min(.5,f)*(1-Math.cos(thigh))+Math.max(0,f-.5)*(1-Math.cos(shin))
   const dz=f=>Math.min(.5,f)*Math.sin(thigh)+Math.max(0,f-.5)*Math.sin(shin)
-  const shoulder=-side*motion.arm+motion.sweep
-  const elbow=shoulder+motion.elbow
+  const shoulder=motion.armOf?motion.armOf(side):(-side*motion.arm+motion.sweep)
+  const elbowBend=motion.elbowOf?motion.elbowOf(side):motion.elbow
+  const elbow=shoulder+elbowBend
   const armY=f=>Math.min(.5,f)*Math.cos(shoulder)+Math.max(0,f-.5)*Math.cos(elbow)
   const armZ=f=>Math.min(.5,f)*Math.sin(shoulder)+Math.max(0,f-.5)*Math.sin(elbow)
   const legAt=f=>[side*(hipSocket*(1-f)+ankle*f+leg*f*Math.sin(spread)),-5.35-(leg+.65)*f*Math.cos(spread),0]
@@ -233,9 +300,11 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
    if(!w||f>=.46)return w
    const t=Math.max(0,Math.min(1,(5.35+(leg+.65)*f+m.seatY)/m.seatSpan))
    const weight=1-t*t*(3-2*t)
-
    return w+(m.seatPeak-w)*weight
   }
+  // Rotate foot drop perpendicular to the tilted ring plane: (-cos(a), +sin(a)) · (+sin(a), +cos(a)) = 0.
+  const cf=Math.cos(footPitch),sf=Math.sin(footPitch)
+  const footDrop=(ax,ay,az,drop)=>[ax,ay-drop*cf,az+drop*sf]
   bridge=m.auto?((ring,d,next)=>joinHip(side,ring,d,next)):null
   if(m.evenLegs){
    // A single continuous tube from the hip through the ankle to the sole.
@@ -245,11 +314,11 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
     const w=cap*(2.42*m.thigh*(1-t)**2+4.45*m.calf*t*(1-t)+2.24*m.foot*t*t)
     return [side*(hipSocket*(1-f)+ankle*f+leg*f*Math.sin(spread)),-5.35-(leg+.65)*(f-dy(f))*Math.cos(spread),side*pose*f*5+leg*dz(f),w,w*(1+.22*t*t*m.sole),rearThigh(f,w)]
    })
-   const [x,y,z]=rows.at(-1)
+   const [ax,ay,az]=rows.at(-1)
    for(const [drop,r,d] of (m.ivory?[[.5,2.47,4.12],[1.45,2.54,4.5],[2.4,2.5,4.48],[2.63,2.28,4.1],[2.65,0,0]]:[[1,2.25,3.72],[2,2.17,4],[2.55,1.65,3.2],[2.65,0,0]]))
-    rows.push([x,y-drop,z,r*m.foot,d*m.sole,r*m.sole])
+    rows.push([...footDrop(ax,ay,az,drop),r*m.foot,d*m.sole,r*m.sole])
    if(m.auto)rows.splice(0,3)
-   mesh(rows,12,side*spread,false,i=>i+(m.auto?3:0)<4?thigh:i+(m.auto?3:0)<8?shin:0)
+   mesh(rows,12,side*spread,false,i=>{const k=i+(m.auto?3:0);return k<4.5?blendTilt(k,thigh,shin,3.2,4.8):k<8?blendTilt(k,shin,footPitch,6.8,8.2):footPitch})
   }else{
   if(m.auto){legs.splice(0,2);legs.pop()}
   region=i=>base+(i>=legs.length?3:legs[i][0]<=.51?1:2)
@@ -257,20 +326,22 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
    const w=r*(m.smooth?m.thigh+(m.calf-m.thigh)*Math.min(1,Math.max(0,(f-.33)/.35)):f<.5?m.thigh:m.calf)
    return [side*(hipSocket*(1-f)+ankle*f+leg*f*Math.sin(spread)),-5.35-(leg+.65)*(f-dy(f))*Math.cos(spread),side*pose*f*5+leg*dz(f),w,w,rearThigh(f,w)]
   })
-  const footRows=[[1.6,0,0],[.65,1.55,1.7],[-.55,2.16,3.4],[-1.5,2.38,4.3],[-2.45,2.36,4.25],[-2.65,0,0]].map(([y,r,d])=>[side*(ankle+leg*Math.sin(spread)),-6-leg*(1-dy(1))*Math.cos(spread)+y,side*pose*5+leg*dz(1),r*m.foot,d*m.sole,r*m.sole])
+  const ax=side*(ankle+leg*Math.sin(spread)),ay=-6-leg*(1-dy(1))*Math.cos(spread),az=side*pose*5+leg*dz(1)
+  const footRows=[[1.6,0,0],[.65,1.55,1.7],[-.55,2.16,3.4],[-1.5,2.38,4.3],[-2.45,2.36,4.25],[-2.65,0,0]].map(([y,r,d])=>[...footDrop(ax,ay,az,-y),r*m.foot,d*m.sole,r*m.sole])
   if(m.auto){
    const last=legRows.at(-1)
    last[3]=1.3*m.calf+.35*m.foot
    last[4]=last[5]=last[3]
-   mesh([...legRows,...footRows.slice(2)],12,side*spread,false,i=>i<2?thigh:i<legs.length?shin:0)
+   mesh([...legRows,...footRows.slice(2)],12,side*spread,false,i=>i<3?blendTilt(i,thigh,shin,1.5,3):i<legs.length?blendTilt(i,shin,footPitch,legs.length-1.5,legs.length):footPitch)
   }else{
-   mesh(legRows,12,side*spread,false,i=>i<4?thigh:shin)
+   mesh(legRows,12,side*spread,false,i=>blendTilt(i,thigh,shin,3.2,4.8))
    progress=()=>1.1
    region=()=>base+3
-   mesh(footRows,10)
+   mesh(footRows,10,side*spread,false,()=>footPitch)
   }
   }
   bridge=null
+  upperBody=true
   const end=m.ivory?hip+1.87*m.hand:Math.max(hip,waist,ankle+2.4*m.thigh)+2.3*m.hand+.5
   const armAt=f=>[side*(socket+12*m.reach*f*Math.sin(arm)+Math.max(0,end-socket)*f*(1-Math.sin(arm))),5.85-12*m.reach*f*Math.cos(arm),0]
   transform=limbTransform(m.rig,side,true,armAt(0),armAt(.5),armAt(.86),arm)
@@ -300,17 +371,22 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
    }
   }
   if(m.evenArms){
-   // Orient the rounded cap and thumb along the moving forearm.
+   // Orient the rounded cap and thumb along the moving forearm, rotated by thumbAngle.
    const R=(m.ivory?1.82:1.62)*m.hand
    const origin=[armAt(1)[0],5.85-12*m.reach*armY(1)*Math.cos(arm),(12*m.reach*armZ(1)-side*pose*5+(m.ivory?3.65:0))*Math.cos(arm)]
    const delta=origin.map((v,i)=>v-armRows.at(-1)[i])
    const axis=delta.map(v=>v/Math.hypot(...delta))
    const angle=Math.atan2(axis[0],-axis[1])
-   const inward=[-side*Math.cos(angle),-side*Math.sin(angle),0]
-   const forward=[-axis[0]*axis[2],-axis[1]*axis[2],1-axis[2]**2]
-   const length=Math.hypot(...forward)||1
-   const basis={right:inward.map(v=>-side*v),forward:forward.map(v=>v/length),start:6}
-   const point=(along,inside,front,r)=>[...origin.map((v,i)=>v+R*(along*axis[i]+inside*inward[i]+front*forward[i]/length)),r*R]
+   const baseInward=[-side*Math.cos(angle),-side*Math.sin(angle),0]
+   const rawFwd=[-axis[0]*axis[2],-axis[1]*axis[2],1-axis[2]**2]
+   const fLen=Math.hypot(...rawFwd)||1
+   const baseFwd=rawFwd.map(v=>v/fLen)
+   const ta=(m.thumbAngle||0)*rad
+   const cta=Math.cos(ta),sta=Math.sin(ta)
+   const inward=baseInward.map((v,i)=>v*cta+baseFwd[i]*sta)
+   const fwdUnit=baseFwd.map((v,i)=>v*cta-baseInward[i]*sta)
+   const basis={right:inward.map(v=>-side*v),forward:fwdUnit,start:6}
+   const point=(along,inside,front,r)=>[...origin.map((v,i)=>v+R*(along*axis[i]+inside*inward[i]+front*fwdUnit[i])),r*R]
    for(const a of [0,Math.PI/6,Math.PI/3,Math.PI/2])
     armRows.push(point(Math.sin(a),0,0,Math.cos(a)))
    const phase=progress
@@ -325,6 +401,7 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
     const local=(a,x,z)=>{
      const v=point(a,x,z,0)
      if(transform)transform(v,1)
+     applyTorsoRot(v,false)
      return v.slice(0,3)
     }
     const projectLocal=v=>project(...v,false)
@@ -371,6 +448,7 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
       stitch(last,ring,1,1);last=ring
      }
     }
+    upperBody=false
     continue
    }
    if(m.thumb){
@@ -390,10 +468,8 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
     armRows.splice(8,0,...[.25,.5,.75].map(t=>start.map((v,j)=>v+(stop[j]-v)*t)))
     basis.start=5
    }
-   mesh(armRows,m.thumb?24:12,side*arm,false,i=>i<5?shoulder:elbow,basis)
-  }else mesh(armRows,8,side*arm,false,i=>i<5?shoulder:elbow)
+   mesh(armRows,m.thumb?24:12,side*arm,false,i=>blendTilt(i,shoulder,elbow,4,5.6),basis)
+  }else mesh(armRows,8,side*arm,false,i=>blendTilt(i,shoulder,elbow,4,5.6))
+  upperBody=false
  }
 }
-
-
-

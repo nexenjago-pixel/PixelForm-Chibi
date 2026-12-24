@@ -1,22 +1,72 @@
 # PixelForm Chibi
 
-Editor manekin 3D untuk membuat sprite dan animasi chibi. Buka `index.html` langsung di browser. Semua aset sudah tertanam di dalam HTML sehingga editor bisa dipakai secara offline.
+Offline single-file 3D chibi mannequin studio for creating game sprites, turnarounds, pose references, and animation sprite sheets — right in your browser, with zero server or WebGL dependencies.
 
-## Cara menggunakan
+Open `index.html` directly in any modern browser (or enable **GitHub Pages** on this repo to run it live).
 
-- Pilih satu dari delapan template di galeri. Gambar galeri menjadi referensi untuk proporsi model.
-- Buka **Pengaturan Model → Bentuk kepala**. Pilih Asli, Bulat simetris, atau Chibi. Gunakan **Lihat profil** untuk mengatur hidung dan dagu.
-- Seret model untuk memutar kamera. Gunakan panel Sendi untuk mengatur pose. Lepas tautan untuk menggerakkan satu sisi.
-- Klik dua kali pada slider untuk reset atau pada angkanya untuk mengetik nilai.
-- Pilih mode Poligonal, Flat, Komik, atau Pixel. Ekspor PNG tunggal, lima sudut, atau animasi 8–16 frame.
+![PixelForm Chibi Studio UI](REPO/app%20screenshot.png)
 
-## Pengembangan
+---
 
-Gunakan Node.js dan npm. Jalankan `npm ci` lalu `node build.cjs` untuk membangun ulang index.html setelah mengubah sumber.
+## Showcase & Reference Comparison
 
-Jalankan `node test-head.cjs` untuk menguji bentuk kepala dan ekspor di Microsoft Edge. Untuk Chrome, setel variabel lingkungan `BROWSER_CHANNEL` ke `chrome`.
+Use PixelForm Chibi mannequins as clean 3D pose/proportion bases for pixel art, illustration, or AI-assisted workflows:
 
-- `app.jsx` dan `style.css` mengelola antarmuka React.
-- `polygon.js` dan `render.js` membentuk dan menggambar model.
-- `rig.js` dan `motion.js` mengatur batas sendi dan gerakan.
-- `templates.js` dan `templates/` berisi preset serta gambar referensi.
+![Comparison Result](REPO/compare%20result.jpg)
+
+| 3D Mannequin Base | Pixel Art Output | Stylized Render |
+| :---: | :---: | :---: |
+| ![Mannequin](REPO/manequin.png) | ![Pixel Art](REPO/pixel%20arts.jpg) | ![Stylized](REPO/nano%20banana%203.jpg) |
+
+---
+
+## Key Features
+
+- **100% Offline Single-File App**: Everything (UI, custom CPU 3D software rasterizer, templates, and logo) is bundled into `index.html`.
+- **4 Render Modes**: `Polygonal`, `Flat`, `Comic` (flat cel-shaded back darkening + 1-tone crease shadows + customizable outlines), and `Pixel` (`64`–`512 px` with integer upscaling).
+- **12 Built-in 3D Motions**: `Static`, `Walk`, `Run`, `Idle`, `Jump in place`, `Hop step`, `Guard`, `Punch`, `Head hurt`, `Gut hurt`, `Sprint`, and `Panic run`.
+- **Full Anatomy & Rigging**:
+  - Independent `Body scale` & `Head size`, plus 1-click body profiles (`Neutral`, `Female`, `Male`) and 8 reference templates.
+  - Head styles (`Original`, `Round`, `Chibi` with unified anime nose-chin profile) and adjustable eye markers.
+  - Linked or independent left/right joint posing (`Head`, `Arms`, `Legs`), `Auto joint` blending, `Round / Thumb / Split thumb` hands with rotatable thumb angle.
+- **Flexible Sprite Sheet & 4K Export**:
+  - Live **Sprite Sheet Preview** directly on the canvas (auto-fit).
+  - Export up to **4K (`4096 px`)** in `PNG`, `WebP`, or `JPG`.
+  - Custom columns × rows, aspect ratio (`1:1`, `3:4`, `9:16`, `4:3`, `16:9`), export perspective (`Flat`, `Isometric`, `Top-Down 3/4`, `Bird-Eye`, `Low-Angle`), sprite spacing, optional background, grid divider lines, anchor lock, and selectable 8-way directions.
+- **Studio Workflow**: 16:9 4-column layout with pinned canvas, `Alt + Scroll` zoom, 8 viewport backgrounds, `ID / EN` 1-click language switch, and local preset save/load + JSON import/export.
+
+---
+
+## Development & Contributing
+
+Requires **Node.js** and **npm**:
+
+```bash
+npm ci
+node build.cjs
+```
+
+Run the Playwright E2E test (defaults to Microsoft Edge; set `BROWSER_CHANNEL=chrome` for Chrome):
+
+```bash
+node test-head.cjs
+```
+
+### Project Structure
+
+- `app.jsx` & `style.css` — React 19 studio UI, controls, i18n (`ID`/`EN`), and sprite sheet composer.
+- `polygon.js` & `render.js` — Procedural 3D mesh generator and Canvas 2D software rasterizer.
+- `rig.js` & `motion.js` — Joint limits, hierarchical limb transforms, and 12 motion presets.
+- `templates.js` & `templates/` — Built-in mannequin proportion presets and reference thumbnails.
+- `build.cjs` — Bundles everything into standalone `index.html`.
+- `CHANGELOG.md` — Detailed technical update history for contributors and AI agents.
+
+---
+
+## Ringkasan (Bahasa Indonesia)
+
+**PixelForm Chibi** adalah editor manekin 3D offline single-file (`index.html`) untuk membuat sprite, referensi pose, turnaround 8 arah, dan sprite sheet animasi chibi. Tersedia tombol ganti bahasa 1-klik (`ID / EN`) di topbar, 4 mode render (`Poligonal`, `Flat`, `Komik`, `Pixel`), 12 animasi bawaan, profil tubuh (`Netral`, `Cewe`, `Cowo`), preview sprite sheet langsung di canvas, dan ekspor fleksibel hingga **4K**.
+
+## License
+
+Licensed under the [MIT License](LICENSE).
