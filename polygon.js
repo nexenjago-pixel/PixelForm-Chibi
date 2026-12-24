@@ -84,8 +84,15 @@ export function polygon({m,pose,arm,spread,profile,socket,hipSocket,hip,waist,ch
      // Localized, symmetric bridge and tip change the profile without moving the ears.
      const tip=Math.exp(-((x/.085)**2)-(a/(a<0?.049:.072))**2)
      const bridge=Math.exp(-((x/.19)**2)-((a-.105)/.112)**2)
+     // Blend only the anterior cranium, with zero slope at the bridge and crown.
+     const low=Math.max(.365,m.noseLevel+.075)
+     const u=Math.max(0,Math.min(1,(level-low)/(1-low)))
+     const dome=16*u*u*(1-u)*(1-u)
+     const rise=Math.min(1,u/.32),fall=Math.min(1,(1-u)/.57)
+     const plateau=rise*rise*(3-2*rise)*fall*fall*(3-2*fall)
+     const forehead=.086*m.forehead*plateau+.048*m.browCurve*dome
      const jaw=Math.exp(-(((level-.115)/.124)**2))
-     point[2]=point[2]*m.skullDepth+H0*Math.min(1,level*16,(1-level)*16)*forward**2*(.092*m.nose*tip-.083*m.noseCurve*bridge+.069*m.chinCurve*jaw)
+     point[2]=point[2]*m.skullDepth+H0*forward**2*forehead+H0*Math.min(1,level*16,(1-level)*16)*forward**2*(.092*m.nose*tip-.083*m.noseCurve*bridge+.069*m.chinCurve*jaw)
     }
     if(head)headPose(point)
     else if(transform)transform(point,phase)

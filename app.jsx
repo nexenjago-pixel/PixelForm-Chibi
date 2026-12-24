@@ -8,7 +8,7 @@ import {motions} from './motion'
 const views=[['Depan',0,0],['Depan kiri',315,0],['Kiri',270,0],['Belakang kiri',225,0],['Belakang',180,0],['Belakang kanan',135,0],['Kanan',90,0],['Depan kanan',45,0],['Atas',0,90],['Bawah',0,-90],['Iso kiri',315,30],['Iso kanan',45,30]]
 const groups={
  Dasar:{height:'Tinggi tubuh',neck:'Panjang leher',headY:'Posisi vertikal kepala',},
- 'Bentuk kepala':{head:'Ukuran kepala',width:'Lebar kepala',skullDepth:'Kedalaman kepala',nose:'Kedalaman hidung',noseCurve:'Lengkungan hidung',noseLevel:'Tinggi hidung',chinCurve:'Lengkungan dagu',ears:'Ukuran telinga'},
+ 'Bentuk kepala':{head:'Ukuran kepala',width:'Lebar kepala',skullDepth:'Kedalaman kepala',forehead:'Tonjolan dahi',browCurve:'Lengkungan dahi',nose:'Kedalaman hidung',noseCurve:'Lengkungan hidung',noseLevel:'Tinggi hidung',chinCurve:'Lengkungan dagu',ears:'Ukuran telinga'},
  Badan:{shoulder:'Lebar bahu',chest:'Lebar dada',depth:'Dada depan',back:'Tebal punggung',waist:'Lebar pinggang',belly:'Perut depan',hip:'Lebar pinggul',seat:'Bokong belakang'},
  Lengan:{upper:'Lengan atas',lower:'Lengan bawah',hand:'Telapak tangan',reach:'Panjang lengan'},
  Kaki:{thigh:'Besar paha',calf:'Lebar betis',foot:'Lebar telapak kaki',sole:'Panjang telapak kaki',stance:'Jarak kaki',length:'Panjang tungkai'},
@@ -16,9 +16,9 @@ const groups={
 }
 const defaults=Object.fromEntries(Object.values(groups).flatMap(group=>Object.keys(group).map(k=>[k,100])))
 const headStyles={
- 'Asli':{shape:0,width:100,skullDepth:100,nose:0,noseCurve:0,noseLevel:25,chinCurve:0},
- 'Bulat simetris':{shape:100,width:100,skullDepth:100,nose:0,noseCurve:0,noseLevel:25,chinCurve:0},
- 'Chibi':{shape:200,width:98,skullDepth:104,nose:58,noseCurve:72,noseLevel:25,chinCurve:72}
+ 'Asli':{forehead:0,browCurve:0,shape:0,width:100,skullDepth:100,nose:0,noseCurve:0,noseLevel:25,chinCurve:0},
+ 'Bulat simetris':{forehead:0,browCurve:0,shape:100,width:100,skullDepth:100,nose:0,noseCurve:0,noseLevel:25,chinCurve:0},
+ 'Chibi':{forehead:0,browCurve:0,shape:200,width:98,skullDepth:104,nose:58,noseCurve:72,noseLevel:25,chinCurve:72}
 }
 Object.assign(defaults,{...headStyles.Asli,height:80,headY:0,arms:10,legs:0,foot:80,hip:95,chest:90,waist:90})
 const presets={Mini:defaults,Klasik:{...defaults,height:110,head:75,arms:90},Tinggi:{...defaults,height:140,head:60,length:105,arms:90,waist:80}}
@@ -210,9 +210,9 @@ function App(){
  {tab==='Bentuk kepala'&&<>
  {tabs(Object.keys(headStyles),Object.keys(headStyles).find(k=>headStyles[k].shape===body.shape),k=>model(k==='Asli'?Object.fromEntries(Object.keys(headStyles.Asli).map(key=>[key,s.base[key]])):headStyles[k]),'modes headstyles')}
  <div className="tabs"><button onClick={()=>change({y:270,p:0,auto:false})}>Lihat profil</button><button onClick={()=>change({y:0,p:0,auto:false})}>Lihat depan</button></div>
- <p className="tip">Kedalaman mengatur tonjolan ujung hidung. Lengkungan membentuk lekuk antara dahi dan hidung.</p></>}
+ <p className="tip">Pilih Lihat profil untuk mengatur dahi. Nilai negatif memundurkan atau meratakan dahi. Nilai 0 mengembalikan bentuk awal.</p></>}
  {tab==='Pose'&&<p className='tip'>Gunakan panel Sendi untuk mengatur kiri dan kanan secara terpisah.</p>}
- {tab!=='Pose'&&Object.entries(groups[tab]).filter(([k])=>k!=='ears'||!s.hide).map(([k,name])=>tab==='Rotasi'?range(name,s[k],k==='p'?-90:0,k==='p'?90:359,v=>change({[k]:v,auto:false}),'°',k==='y'?(template?.yaw||0):0):range(name,body[k],({headY:-100,head:40,neck:0,nose:0,noseLevel:17,noseCurve:0,chinCurve:0,length:75})[k]??60,({neck:300,headY:100,arms:90,legs:60,length:135,head:180,nose:100,noseLevel:42,noseCurve:100,chinCurve:100,skullDepth:150,reach:145})[k]||165,v=>model({[k]:v}),tab==='Pose'?'°':'%',s.base[k]))}
+ {tab!=='Pose'&&Object.entries(groups[tab]).filter(([k])=>k!=='ears'||!s.hide).map(([k,name])=>tab==='Rotasi'?range(name,s[k],k==='p'?-90:0,k==='p'?90:359,v=>change({[k]:v,auto:false}),'°',k==='y'?(template?.yaw||0):0):range(name,body[k],({forehead:-100,browCurve:-100,headY:-100,head:40,neck:0,nose:0,noseLevel:17,noseCurve:0,chinCurve:0,length:75})[k]??60,({forehead:100,browCurve:100,neck:300,headY:100,arms:90,legs:60,length:135,head:180,nose:100,noseLevel:42,noseCurve:100,chinCurve:100,skullDepth:150,reach:145})[k]||165,v=>model({[k]:v}),tab==='Pose'?'°':'%',s.base[k]))}
  {tab==='Rotasi'&&<div><button onClick={()=>change({auto:!s.auto})}>{s.auto?'Jeda rotasi':'Putar otomatis'}</button><button onClick={()=>change({auto:false,y:0,p:0})}>Reset</button></div>}
  {tab==='Pose'&&<label><input type='checkbox' checked={s.pose} onChange={()=>change({...stopMotion,pose:!s.pose,rig:{head:s.rig.head}})}/> Pose melangkah</label>}
  <button className="reset" onClick={()=>change({rig:{},base:defaults,body:defaults,pose:false,template:null,anim:0,playing:false})}>Reset semua proporsi</button>

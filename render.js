@@ -29,7 +29,7 @@ export function render(canvas,state){
  const hipSocket=m.auto?Math.max(hip*.48,Math.min(hip*.64,hip-2.32*m.thigh)):m.smooth?Math.min(hip*.68,Math.max(hip*.4,hip-2.45*m.thigh)):Math.min(hip*.58,hip*.38+.55*m.thigh)
  const active=m.rig&&(m.rig[1]||m.rig[-1])
  const reach=Math.max(active?socket+13.6*m.reach+1:0,active?hipSocket+14*m.length+3:0,socket+12*m.reach*Math.sin(anim?Math.PI/2:arm)+2*m.hand,2.65*m.stance+14*m.length*Math.sin(spread)+2.5*m.foot)
- const fit=Math.min(56/(L+H0+room),28/(reach*m.height),27/(H0*.5*m.width+H0*.09*m.ears),28/(H0*(.5*m.skullDepth+.055*m.nose)))
+ const fit=Math.min(56/(L+H0+room),28/(reach*m.height),27/(H0*.5*m.width+H0*.09*m.ears),28/(H0*(.5*m.skullDepth+Math.max(.055*m.nose,.107*m.forehead+.069*Math.abs(m.browCurve)))))
  const profile=[[8.2,1.6,1.5,1.6],[6.2,edge,2.85,3.15*m.back],[4.25,chest,3.55*m.depth,3.35*m.back],[1.25,waist*.52+chest*.48,2.88,2.85],[0,waist,3.05*m.belly,2.58],[-1.9,waist*.6+hip*.4,3.12*m.belly,2.85],[-4.5,hip,3.12,3.95*m.seat],[-6.5,hip*.84,2.42,2.95*m.seat],[-7.2,hip*.33,1.4,1.55]]
  if(m.smooth){
   profile[1][0]=6.65;profile[6][0]=-4;profile[7][0]=-5.9;profile[7][1]=hip*.96
@@ -97,8 +97,8 @@ export function render(canvas,state){
    const curvature=(z[k-o]+z[k+o]-2*z[k])*pair[1]
    sum+=Math.min(1,Math.max(0,curvature-(head?.95:.05)))
   }
-  const amount=Math.min(.86,sum/8)
-  return flat?amount:Math.round(amount*4)/4
+  // One solid shadow tone. The intensity slider changes the fill, not its footprint.
+  return sum>=1.45 ? .65 : 0
  }
  const group=[],brightness=[],colors=[]
  for(let r=1;r<=26;r++){
@@ -111,16 +111,6 @@ export function render(canvas,state){
   if(!tint&&style?.index===6)paint=r===3?'#9b9fa6':r>=10&&r<20?'#60636b':'#d7dbe3'
   colors[r]=paint?ink(paint):poly?0:ink(style?.skin||'#d6dae4')
  }
- // Soft directional shading for the ivory figurine.
- const stride=Math.max(1,Math.round(scale*.32))
- function clay(k){
-  const sample=o=>parts[k+o]?Math.min(2,Math.max(-2,(z[k+o]-z[k])*scale/stride)):0
-  const nx=(sample(-stride)-sample(stride))*.5
-  const ny=(sample(n*stride)-sample(-n*stride))*.5
-  const dot=(.48-.25*nx+.82*ny)/Math.hypot(nx,ny,1)
-  return .72+.37*dot
- }
- // Collect silhouette and occlusion edges before drawing centered round strokes.
  const outer=[],inner=[],fill=comic?ink(state.fillColor):0
  const step=flat?3:Math.max(1,Math.round(scale/4)),offsets=[-step,step,-n*step,n*step],edges=[-1,1,-n,n]
  const outline=ink(style?.edge||'#292b3b'),divider=ink('#737b8a'),seam=ink('#343748')
@@ -140,7 +130,7 @@ export function render(canvas,state){
    else if(line)inner.push(k)
    continue
   }
-  const c=colors[r]||color[k],l=(m.ivory&&flat&&!poly?clay(k):1)*brightness[r]*(state.crease?1-foldShadow(k,r===3)*state.crease/100:1)*(poly&&colors[r]?.32+(color[k]&255)/304:1)
+  const c=colors[r]||color[k],l=brightness[r]*(state.crease?1-foldShadow(k,r===3)*state.crease/100:1)*(poly&&colors[r]?.32+(color[k]&255)/304:1)
   color[k]=0xff000000|Math.min(255,(c&255)*l)|(Math.min(255,(c>>8&255)*l)<<8)|(Math.min(255,(c>>16&255)*l)<<16)
   if(poly&&wire)for(const o of edges)if(f>parts[k+o]){color[k]=divider;break}
   if(state.eyes&&r===3&&isEye(k))color[k]=eyePaint
