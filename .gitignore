@@ -1,0 +1,10 @@
+node_modules/
+*.png
+!templates/*.png
+before-*
+pre-auto-joint.js
+polygon.original.js
+*.cjs
+!build.cjs
+!test-head.cjs
+.env*
